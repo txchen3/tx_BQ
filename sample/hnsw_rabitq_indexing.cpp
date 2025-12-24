@@ -48,7 +48,7 @@ int main(int argc, char* argv[]) {
         std::cout << "Metric Type: L2\n";
     }
 
-    bool faster_quant = false;
+    bool faster_quant = true;
     if (argc > 9) {
         std::string faster_str(argv[9]);
         if (faster_str == "true") {

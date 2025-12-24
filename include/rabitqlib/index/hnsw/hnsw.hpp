@@ -116,6 +116,8 @@ class HierarchicalNSW {
     size_t ef_construction_{0};
     size_t ef_{0};
     MetricType metric_type_;
+    std::vector<std::vector<float>> datas_to_centroids;
+    std::vector<SplitSingleQuery<float>> datas_wrapper;
 
     double mult_{0.0}, revSize_{0.0};
     int maxlevel_{0};
@@ -279,6 +281,13 @@ class HierarchicalNSW {
     static void set_list_count(PID* ptr, unsigned short int size) {
         *(reinterpret_cast<unsigned short int*>(ptr)) = size;
     }
+
+    // float get_rq_disk(PID obj1, PID obj2){  //obj1是当前最近点，obj2是当前点
+    //     EstimateRecord curest;  //存储量化距离
+    //     get_bin_est(datas_to_centroids[obj2], datas_wrapper[obj2], obj1, curest);  //计算当前点与obj1之间的量化量化距离
+    //     float curdist = curest.est_dist;
+    //     return curdist;
+    // }
 
     // ANN Search
     void get_bin_est(
@@ -606,6 +615,26 @@ inline void HierarchicalNSW::construct(
 
     std::cout << "Start HierarchicalNSW construction..." << '\n';
     rawDataPtr_ = data;
+    datas_to_centroids.resize(data_num);
+    // datas_wrapper.resize(data_num);
+    for(size_t j = 0; j < data_num; j++){
+        std::vector<float> rotated_query1(padded_dim_);
+        rotator_->rotate(rawDataPtr_ + (j * dim_), rotated_query1.data());
+        const float* rotated_query = rotated_query1.data();
+        SplitSingleQuery<float> data_wrapper(
+            rotated_query, padded_dim_, ex_bits_, config, metric_type_
+        );
+        datas_wrapper.emplace_back(data_wrapper);
+        datas_to_centroids[j].resize(num_cluster_);
+        for (size_t i = 0; i < num_cluster_; i++) {
+            datas_to_centroids[j][i] = std::sqrt(raw_dist_func_(
+                rotated_query,
+                reinterpret_cast<float*>(centroids_memory_) + (i * padded_dim_),
+                padded_dim_
+            ));
+        }
+    }
+    
     std::cout << "Build edges with non-quantized vectors..." << '\n';
     rabitqlib::ivf::parallel_for(
         0,
@@ -691,7 +720,13 @@ inline void HierarchicalNSW::add_point(
 
     if (static_cast<signed>(curr_obj) != -1) {
         if (curlevel < maxlevelcopy) {
-            float curdist = get_data_dist(curr_obj, cur_c);
+            // float curdist = get_data_dist(curr_obj, cur_c);
+            // float curdist = get_rq_disk(curr_obj, cur_c);
+
+            EstimateRecord curest;  //存储量化距离
+            get_bin_est(datas_to_centroids[cur_c], datas_wrapper[cur_c], curr_obj, curest);  //计算当前点与obj1之间的量化量化距离
+            float curdist = curest.est_dist;
+
             for (int level = maxlevelcopy; level > curlevel; level--) {
                 bool changed = true;
                 while (changed) {
@@ -707,7 +742,11 @@ inline void HierarchicalNSW::add_point(
                         if (cand > max_elements_) {
                             throw std::runtime_error("cand error");
                         }
-                        float d = get_data_dist(cand, cur_c);
+                        // float d = get_data_dist(cand, cur_c);
+                        // float d = get_rq_disk(cand, cur_c);
+                        EstimateRecord curest1;  //存储量化距离
+                        get_bin_est(datas_to_centroids[cur_c], datas_wrapper[cur_c], cand, curest1);  //计算当前点与obj1之间的量化量化距离
+                        float d = curest1.est_dist;
                         if (d < curdist) {
                             curdist = d;
                             curr_obj = cand;
@@ -744,7 +783,11 @@ inline maxheap<std::pair<float, PID>> HierarchicalNSW::search_base_layer(
     maxheap<std::pair<float, PID>> top_candidates;
     minheap<std::pair<float, PID>> candidate_set;
 
-    float lower_bound = get_data_dist(ep_id, cur_c);
+    // float lower_bound = get_data_dist(ep_id, cur_c);
+    // float lower_bound = get_rq_disk(ep_id, cur_c);
+    EstimateRecord curest;  //存储量化距离
+    get_bin_est(datas_to_centroids[cur_c], datas_wrapper[cur_c], ep_id, curest);  //计算当前点与obj1之间的量化量化距离
+    float lower_bound = curest.est_dist;
     top_candidates.emplace(lower_bound, ep_id);
     candidate_set.emplace(lower_bound, ep_id);
     vl->set(ep_id);
@@ -799,7 +842,11 @@ inline maxheap<std::pair<float, PID>> HierarchicalNSW::search_base_layer(
                 );
             }
 
-            float dist1 = get_data_dist(candidate_id, cur_c);
+            // float dist1 = get_data_dist(candidate_id, cur_c);
+            // float dist1 = get_rq_disk(candidate_id, cur_c);
+            EstimateRecord curest1;  //存储量化距离
+            get_bin_est(datas_to_centroids[cur_c], datas_wrapper[cur_c], candidate_id, curest1);  //计算当前点与obj1之间的量化量化距离
+            float dist1 = curest1.est_dist;
             if (top_candidates.size() < ef_construction_ || lower_bound > dist1) {
                 candidate_set.emplace(dist1, candidate_id);
                 top_candidates.emplace(dist1, candidate_id);

@@ -11,7 +11,7 @@ using data_type = rabitqlib::RowMajorArray<float>;
 using gt_type = rabitqlib::RowMajorArray<uint32_t>;
 
 std::vector<size_t> efs = {
-    10, 20, 40, 50, 60, 80, 100, 150, 170, 190, 200, 250, 300, 400, 500, 600, 700, 800, 1500
+    10, 20, 40, 50, 60, 80, 100
 };
 size_t test_round = 3;
 size_t topk = 10;
